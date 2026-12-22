@@ -100,7 +100,6 @@ var productSalesCount = new ConcurrentDictionary<string, int>();
 var windowStart = Stopwatch.GetTimestamp();
 var totalOrdersInWindow = 0;
 var totalOrders = 0;
-var totalRevenue = 0m;
 
 // ── Generate orders and process ──────────────────────────────────────
 
@@ -152,7 +151,6 @@ var consumerTask = Task.Run(async () =>
             productSalesCount.AddOrUpdate(product.ProductId, order.Quantity, (_, v) => v + order.Quantity);
             Interlocked.Add(ref totalOrdersInWindow, 1);
             Interlocked.Add(ref totalOrders, 1);
-            Interlocked.Exchange(ref totalRevenue, totalRevenue + revenue);
         }
     }
     catch (OperationCanceledException)

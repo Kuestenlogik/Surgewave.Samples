@@ -6,7 +6,7 @@
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download) or later
 - A running [Surgewave Broker](https://github.com/Kuestenlogik/Surgewave) (most samples use an embedded broker)
-- Surgewave NuGet packages (resolved automatically from nuget.org / GitHub Packages via the bundled `nuget.config`)
+- Surgewave NuGet packages (resolved automatically from nuget.org via the bundled `nuget.config`)
 
 ## Building & Running
 
@@ -23,10 +23,15 @@ dotnet run --project src/ConfluentKafkaMigration -- surgewave 10000
 
 ## NuGet Feed Setup
 
-The bundled `nuget.config` already points at `nuget.org` for the stable Surgewave
-release and at the [Kuestenlogik GitHub Packages feed](https://github.com/orgs/Kuestenlogik/packages)
-for pre-release builds. No further configuration is required for the typical
-build-and-run workflow.
+The bundled `nuget.config` points at `nuget.org`, which has every package the samples use but those of
+Surgewave.AI. The samples Agents, AgentMemoryDemo, GuardrailsDemo, MultimodalDemo, RagWithSurgewaveAI and
+SmartFactory need these: `dotnet pack` the Surgewave.Ai repository into a folder `local-nuget` next to this
+repository first. Without it `dotnet build` of the whole solution fails, and the following does not:
+
+```bash
+# Builds every sample but those six, and runs the ones that bring their own broker to their end, as the CI does
+node scripts/check-samples.mjs
+```
 
 ---
 
@@ -66,7 +71,7 @@ Schema evolution and registry integration.
 
 | Sample | Description | Key Features |
 |--------|-------------|--------------|
-| [IotSchemaEvolution](src/IotSchemaEvolution) | IoT sensor telemetry with firmware-versioned schema evolution | `Kuestenlogik.Surgewave.Client.SchemaRegistry`, JSON Schema, backward/forward compatibility |
+| [IotSchemaEvolution](src/IotSchemaEvolution) | IoT sensor telemetry with firmware-versioned schema evolution | `Kuestenlogik.Surgewave.Schema.Registry.Hosting`, JSON Schema, backward/forward compatibility |
 
 ### Cluster
 

@@ -4,7 +4,7 @@ IoT sensors with different firmware versions produce telemetry using different s
 
 ## Use Case
 
-IoT fleets with staggered firmware updates produce data using different schema versions simultaneously. This sample shows how Surgewave's built-in Schema Registry manages schema evolution -- ensuring backward and forward compatibility so consumers can read messages from any firmware version without breakage.
+IoT fleets with staggered firmware updates produce data using different schema versions simultaneously. This sample shows how Surgewave's Schema Registry manages schema evolution -- ensuring backward and forward compatibility so consumers can read messages from any firmware version without breakage.
 
 ## What It Does
 
@@ -13,7 +13,7 @@ IoT fleets with staggered firmware updates produce data using different schema v
 - **Schema v3**: Adds nested `location` object (GPS-enabled firmware 3.0)
 - **Mixed Producers**: Devices on different firmware versions coexist
 - **Unified Consumer**: Reads all versions regardless of schema
-- **Breaking Change**: Shows what happens when a required field is removed
+- **Breaking Change**: Shows that a field with a new type is refused
 - **Version Timeline**: Displays all schema versions and their evolution
 
 ## Architecture
@@ -55,19 +55,19 @@ dotnet run --project src/IotSchemaEvolution
 
 ## What to Expect
 
-1. Broker starts with built-in Schema Registry
+1. Broker and Schema Registry start in the process of the sample
 2. Schema v1 registered and 10 devices produce basic telemetry
 3. Schema v2 registered; mixed v1/v2 production (firmware rollout)
 4. Consumer reads all versions transparently
 5. Schema v3 registered with nested location object
-6. Breaking change attempted (removing temperature field)
+6. Breaking change refused (temperature becomes a string)
 7. Full schema evolution timeline displayed
 
 ## Key Surgewave Features Demonstrated
 
 | Feature | Usage |
 |---------|-------|
-| **Schema Registry** | Built into Surgewave native protocol |
+| **Schema Registry** | `Kuestenlogik.Surgewave.Schema.Registry.Hosting`, in the process of the sample |
 | **JSON Schema** | Register, version, and validate schemas |
 | **Backward Compatibility** | New consumers read old messages |
 | **Forward Compatibility** | Old consumers tolerate new fields |

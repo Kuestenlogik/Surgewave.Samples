@@ -8,9 +8,13 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Kuestenlogik.Surgewave.Client" />
-    <PackageReference Include="Kuestenlogik.Surgewave.Client.SchemaRegistry" />
-    <PackageReference Include="Kuestenlogik.Surgewave.Client.SchemaRegistry.Json" />
+    <PackageReference Include="Kuestenlogik.Surgewave.Schema.Registry.Hosting" />
+    <PackageReference Include="Kuestenlogik.Surgewave.Schema.Registry.Handlers.Json" />
     <PackageReference Include="Kuestenlogik.Surgewave.Runtime" />
   </ItemGroup>
 

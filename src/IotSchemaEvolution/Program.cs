@@ -5,9 +5,12 @@ using Kuestenlogik.Surgewave.Client;
 using Kuestenlogik.Surgewave.Client.Abstractions;
 using Kuestenlogik.Surgewave.Client.Consumer;
 using Kuestenlogik.Surgewave.Client.Serialization;
-using Kuestenlogik.Surgewave.Broker;
 using Kuestenlogik.Surgewave.Core.Storage;
 using Kuestenlogik.Surgewave.Runtime;
+using Kuestenlogik.Surgewave.Schema.Registry;
+using Kuestenlogik.Surgewave.Schema.Registry.Handlers;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Spectre.Console;
 
 // ═══════════════════════════════════════════════════════════════════════
@@ -42,12 +45,25 @@ await using var client = await SurgewaveClient.Create(surgewave.BootstrapServers
     .UseSurgewaveProtocol()
     .BuildAsync();
 
-// Get schema registry operations (built into Surgewave native protocol)
-var schemaRegistry = client.NativeClient?.Schema;
-if (schemaRegistry is null)
+// The registry of the standalone surgewave-schema-registry and of the broker's plugin, here in this process. A
+// deployment asks it over its REST API, which is compatible with Confluent's.
+var schemaDirectory = Directory.CreateTempSubdirectory("surgewave-schemas-");
+await using var services = new ServiceCollection()
+    .AddLogging(logging => logging.SetMinimumLevel(LogLevel.Warning))
+    .AddSurgewaveSchemaRegistry(new SchemaRegistryConfig { DataPath = schemaDirectory.FullName })
+    .AddJsonSchemaHandler()
+    .BuildServiceProvider();
+var schemaRegistry = services.GetRequiredService<SchemaStore>();
+var compatibility = services.GetRequiredService<CompatibilityChecker>();
+
+// What the REST API does with a new version: it is held against the versions there are, and refused if it breaks them
+Schema Register(string name, string schema)
 {
-    AnsiConsole.MarkupLine("[red]Schema Registry not available -- requires native protocol[/]");
-    return 1;
+    var mode = schemaRegistry.GetCompatibility(name);
+    var check = compatibility.CheckCompatibility(schema, SchemaType.Json, schemaRegistry.GetSchemasForCompatibilityCheck(name, mode), mode);
+    return check.IsCompatible
+        ? schemaRegistry.RegisterSchema(name, schema, SchemaType.Json)
+        : throw new InvalidOperationException(string.Join("; ", check.Messages ?? []));
 }
 
 // ── Schema v1: Basic telemetry ───────────────────────────────────────
@@ -70,8 +86,8 @@ var schemaV1 = """
 """;
 
 var subject = $"{topicName}-value";
-var regResult1 = await schemaRegistry.RegisterSchemaAsync(subject, schemaV1, "JSON");
-AnsiConsole.MarkupLine("[green]Registered schema v1 (ID: {0})[/]", regResult1.SchemaId);
+var regResult1 = Register(subject, schemaV1);
+AnsiConsole.MarkupLine("[green]Registered schema v1 (ID: {0})[/]", regResult1.Id);
 
 // Produce v1 messages
 await using var producer = client.CreateProducer<string, string>(options =>
@@ -137,8 +153,8 @@ var schemaV2 = """
 }
 """;
 
-var regResult2 = await schemaRegistry.RegisterSchemaAsync(subject, schemaV2, "JSON");
-AnsiConsole.MarkupLine("[green]Registered schema v2 (ID: {0})[/]", regResult2.SchemaId);
+var regResult2 = Register(subject, schemaV2);
+AnsiConsole.MarkupLine("[green]Registered schema v2 (ID: {0})[/]", regResult2.Id);
 
 AnsiConsole.MarkupLine("[cyan]Backward compatibility: v2 consumer can read v1 messages[/]");
 AnsiConsole.MarkupLine("[cyan]New field 'batteryLevel' has default value -1[/]\n");
@@ -267,8 +283,8 @@ var schemaV3 = """
 }
 """;
 
-var regResult3 = await schemaRegistry.RegisterSchemaAsync(subject, schemaV3, "JSON");
-AnsiConsole.MarkupLine("[green]Registered schema v3 (ID: {0})[/]", regResult3.SchemaId);
+var regResult3 = Register(subject, schemaV3);
+AnsiConsole.MarkupLine("[green]Registered schema v3 (ID: {0})[/]", regResult3.Id);
 AnsiConsole.MarkupLine("[cyan]Forward compatibility: v2 consumers can still read v3 messages[/]");
 AnsiConsole.MarkupLine("[cyan]New nested 'location' field with lat/lon[/]\n");
 
@@ -297,34 +313,33 @@ var breakingSchema = """
   "type": "object",
   "properties": {
     "deviceId": { "type": "string" },
+    "temperature": { "type": "string" },
     "humidity": { "type": "number" },
     "batteryLevel": { "type": "number" },
     "timestamp": { "type": "string", "format": "date-time" }
   },
-  "required": ["deviceId", "humidity", "timestamp"]
+  "required": ["deviceId", "temperature", "humidity", "timestamp"]
 }
 """;
 
-AnsiConsole.MarkupLine("[yellow]Attempting to register breaking schema (removed 'temperature' field)...[/]\n");
+AnsiConsole.MarkupLine("[yellow]Attempting to register breaking schema ('temperature' becomes a string)...[/]\n");
 
 try
 {
-    // Register it -- Surgewave's schema registry will accept it as a new version
-    // but we demonstrate the concept of what a breaking change looks like
-    var breakingResult = await schemaRegistry.RegisterSchemaAsync(subject, breakingSchema, "JSON");
-    AnsiConsole.MarkupLine("[yellow]Schema registered (ID: {0}) -- Surgewave allows schema evolution freely[/]", breakingResult.SchemaId);
-    AnsiConsole.MarkupLine("[grey]Note: In production, enable compatibility checks to reject breaking changes[/]\n");
+    var breakingResult = Register(subject, breakingSchema);
+    AnsiConsole.MarkupLine("[red]Schema registered (ID: {0}), which must not happen[/]", breakingResult.Id);
+    return 1;
 }
-catch (Exception ex)
+catch (InvalidOperationException ex)
 {
-    AnsiConsole.MarkupLine("[red]Breaking change rejected: {0}[/]\n", ex.Message);
+    AnsiConsole.MarkupLine("[red]Breaking change rejected: {0}[/]\n", Markup.Escape(ex.Message));
 }
 
 // ── Schema version timeline ──────────────────────────────────────────
 
 AnsiConsole.MarkupLine("[blue]== Phase 6: Schema Evolution Timeline ==[/]\n");
 
-var versions = await schemaRegistry.GetSubjectVersionsAsync(subject);
+var versions = schemaRegistry.GetVersions(subject);
 
 var timelineTable = new Table()
     .Border(TableBorder.Double)
@@ -335,7 +350,7 @@ var timelineTable = new Table()
 
 foreach (var version in versions)
 {
-    var schemaInfo = await schemaRegistry.GetSchemaByVersionAsync(subject, version);
+    var schemaInfo = schemaRegistry.GetSchema(subject, version);
     if (schemaInfo is null) continue;
 
     using var doc = JsonDocument.Parse(schemaInfo.SchemaString);
