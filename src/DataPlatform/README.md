@@ -4,14 +4,15 @@ Shared data platform for 3 teams (Frontend, Backend, Analytics) with different a
 
 ## Use Case
 
-Enterprise data platforms must enforce access control when multiple teams share the same messaging infrastructure. This sample demonstrates how Surgewave's ACL system provides per-topic, per-team read/write permissions with least-privilege access, dynamic team provisioning, and audit logging.
+Enterprise data platforms must enforce access control when multiple teams share the same messaging infrastructure. This sample demonstrates how Surgewave's ACL system provides per-topic, per-team read/write permissions with least-privilege access, and dynamic team provisioning.
 
 ## What It Does
 
 - **4 Topics**: user-events, order-events, analytics-results, internal-metrics
 - **3 Teams**: Frontend, Backend, Analytics with specific permissions
 - **ACL Rules**: Per-topic read/write permissions per team
-- **Access Testing**: Each operation tested and reported (ALLOWED / DENIED)
+- **A user per team**: Each team signs in with SASL, and the broker checks its user against the rules
+- **Access Testing**: Each team tries each operation, and the broker allows or refuses it
 - **Permission Matrix**: Visual table of who can access what
 - **Dynamic Teams**: DataScience team added at runtime with read-only access
 
@@ -56,20 +57,23 @@ dotnet run --project src/DataPlatform
 
 ## What to Expect
 
-1. Broker starts with ACL enabled
+1. Broker starts with SASL and ACLs enabled
 2. Topic structure and ACL rules displayed
 3. Each team's access tested topic by topic (ALLOWED / ACCESS DENIED)
 4. Permission matrix shows complete access overview
 5. DataScience team added with read-only permissions
 6. Updated matrix with all 4 teams
 
+The sample ends with an error when the broker answers differently from the rules.
+
 ## Key Surgewave Features Demonstrated
 
 | Feature | Usage |
 |---------|-------|
-| **ACL Authorization** | `WithAcl(true)` on broker builder |
+| **Authentication** | `Security:SaslEnabled` and `Security:Users`, `SurgewaveNativeClient.Sasl` |
+| **ACL Authorization** | `Security:AclEnabled`, rules made with `Admin.CreateAclsAsync` |
 | **Per-Topic Permissions** | Read/Write rules per team per topic |
-| **Access Enforcement** | Unauthorized operations denied |
+| **Access Enforcement** | The broker refuses with `AuthorizationFailed` |
 | **Least Privilege** | Each team gets minimum needed access |
 | **Dynamic Teams** | Add teams without restart |
-| **Audit Logging** | All access attempts logged and reported |
+| **Audit Logging** | The broker logs what it refused |
