@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Kuestenlogik.Surgewave.Client;
+using Kuestenlogik.Surgewave.Client.Native;
 using Kuestenlogik.Surgewave.Client.Serialization;
 using MassFleetTracker.Generator;
 using MassFleetTracker.Shared;
